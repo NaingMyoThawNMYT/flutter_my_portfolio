@@ -1,0 +1,128 @@
+name: Deploy Flutter Web to GitHub Pages
+
+on:
+  push:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: 'pages'
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch official App Store & Play Store app icons
+        run: |
+          python3 - <<'PY'
+          import json, os, re, urllib.request
+
+          os.makedirs('assets/images/apps', exist_ok=True)
+          headers = {'User-Agent': 'Mozilla/5.0'}
+
+          def download(url, dest):
+              req = urllib.request.Request(url, headers=headers)
+              with urllib.request.urlopen(req, timeout=15) as r:
+                  data = r.read()
+              if len(data) > 500:
+                  with open(dest, 'wb') as f:
+                      f.write(data)
+                  print(f'Saved {dest} ({len(data)} bytes)')
+                  return True
+              return False
+
+          # 1. App Store icons via iTunes Lookup API
+          app_store_apps = [
+              ('1cube.png', '1485346259', ['my', 'sg', 'us']),
+              ('qbayar.png', '1387191181', ['my', 'sg', 'us']),
+              ('tpay_pro.png', '1542071404', ['bh', 'my', 'us']),
+          ]
+          for filename, app_id, countries in app_store_apps:
+              dest = os.path.join('assets/images/apps', filename)
+              if os.path.exists(dest):
+                  continue
+              for country in countries:
+                  try:
+                      url = f'https://itunes.apple.com/lookup?id={app_id}&country={country}'
+                      req = urllib.request.Request(url, headers=headers)
+                      with urllib.request.urlopen(req, timeout=15) as r:
+                          payload = json.loads(r.read().decode('utf-8'))
+                      results = payload.get('results') or []
+                      if results:
+                          art = results[0].get('artworkUrl512') or results[0].get('artworkUrl100')
+                          if art and download(art, dest):
+                              break
+                  except Exception as e:
+                      print(f'Lookup failed for {filename} ({country}): {e}')
+
+          # 2. Play Store icon for Flutter Money Manager (og:image)
+          fmm_dest = 'assets/images/apps/flutter_money_manager.png'
+          if not os.path.exists(fmm_dest):
+              try:
+                  ps_url = 'https://play.google.com/store/apps/details?id=com.then.flutter_money_manager&hl=en'
+                  req = urllib.request.Request(ps_url, headers=headers)
+                  with urllib.request.urlopen(req, timeout=15) as r:
+                      html = r.read().decode('utf-8', errors='ignore')
+                  m = re.search(r'<meta[^>]+property="og:image"[^>]+content="([^"]+)"', html)
+                  if not m:
+                      m = re.search(r'<meta[^>]+content="([^"]+)"[^>]+property="og:image"', html)
+                  if m:
+                      download(m.group(1), fmm_dest)
+              except Exception as e:
+                  print(f'Play Store icon fetch skipped: {e}')
+
+          # 3. MyFren web favicon
+          myfren_dest = 'assets/images/apps/myfren.png'
+          if not os.path.exists(myfren_dest):
+              try:
+                  download('https://www.google.com/s2/favicons?domain=web.myfren.app&sz=128', myfren_dest)
+              except Exception as e:
+                  print(f'MyFren icon fetch skipped: {e}')
+          PY
+
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Analyze & test
+        run: |
+          flutter analyze
+          flutter test
+
+      - name: Build Flutter Web
+        run: flutter build web --release --base-href /flutter_my_portfolio/
+
+      - name: Add .nojekyll and 404 fallback
+        run: |
+          touch build/web/.nojekyll
+          cp build/web/index.html build/web/404.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

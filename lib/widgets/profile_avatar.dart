@@ -30,7 +30,7 @@ class ProfileAvatar extends StatelessWidget {
       child: Image.asset(
         imageAsset,
         fit: BoxFit.cover,
-        errorBuilder: (_, __, ___) => Center(
+        errorBuilder: (context, error, stackTrace) => Center(
           child: Text(
             initials,
             style: TextStyle(
