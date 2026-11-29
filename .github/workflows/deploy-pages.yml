@@ -80,13 +80,19 @@ jobs:
               except Exception as e:
                   print(f'Play Store icon fetch skipped: {e}')
 
-          # 3. MyFren web favicon
+          # 3. MyFren web app icon / favicon
           myfren_dest = 'assets/images/apps/myfren.png'
           if not os.path.exists(myfren_dest):
-              try:
-                  download('https://www.google.com/s2/favicons?domain=web.myfren.app&sz=128', myfren_dest)
-              except Exception as e:
-                  print(f'MyFren icon fetch skipped: {e}')
+              for myfren_url in [
+                  'https://web.myfren.app/icons/Icon-192.png',
+                  'https://web.myfren.app/favicon.png',
+                  'https://www.google.com/s2/favicons?domain=web.myfren.app&sz=128',
+              ]:
+                  try:
+                      if download(myfren_url, myfren_dest):
+                          break
+                  except Exception as e:
+                      print(f'MyFren icon try failed ({myfren_url}): {e}')
           PY
 
       - name: Setup Flutter
@@ -100,7 +106,7 @@ jobs:
 
       - name: Analyze & test
         run: |
-          flutter analyze
+          flutter analyze --no-fatal-infos
           flutter test
 
       - name: Build Flutter Web

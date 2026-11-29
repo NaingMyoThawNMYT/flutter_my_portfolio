@@ -219,7 +219,7 @@ class PortfolioHomePage extends StatelessWidget {
                   // 4b. AI-Assisted Engineering
                   const _SectionLabel('AI-ASSISTED ENGINEERING'),
                   const SizedBox(height: 14),
-                  _AiWorkflowBlock(workflow: PortfolioData.aiWorkflow),
+                  const _AiWorkflowBlock(workflow: PortfolioData.aiWorkflow),
 
                   const _Hairline(),
 
